@@ -22,7 +22,7 @@
                 <span class="bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-xs px-3 py-1 rounded-full font-semibold">
                     SYNC ENGINE ACTIVE
                 </span>
-                <button onclick="resetLedgerToDefault()" class="bg-red-600/20 hover:bg-red-600/40 text-red-400 border border-red-500/30 text-xs px-3 py-1.5 rounded transition">
+                <button type="button" onclick="resetLedgerToDefault()" class="bg-red-600/20 hover:bg-red-600/40 text-red-400 border border-red-500/30 text-xs px-3 py-1.5 rounded transition">
                     Reset Baseline
                 </button>
             </div>
@@ -49,14 +49,14 @@
         </div>
 
         <!-- Company Switcher Tabs -->
-        <div class="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
-            <button onclick="switchCompany('parks')" id="tab-parks" class="px-4 py-2 text-xs font-bold rounded-lg transition bg-blue-600 text-white">
+        <div role="tablist" aria-label="Company Ledger Tabs" class="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
+            <button type="button" role="tab" aria-selected="true" onclick="switchCompany('parks')" id="tab-parks" class="px-4 py-2 text-xs font-bold rounded-lg transition bg-blue-600 text-white shadow">
                 PARKS (S.R. Park)
             </button>
-            <button onclick="switchCompany('ele')" id="tab-ele" class="px-4 py-2 text-xs font-bold rounded-lg transition bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800">
+            <button type="button" role="tab" aria-selected="false" onclick="switchCompany('ele')" id="tab-ele" class="px-4 py-2 text-xs font-bold rounded-lg transition bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800">
                 ELE (Minister Hi-Tech)
             </button>
-            <button onclick="switchCompany('myone')" id="tab-myone" class="px-4 py-2 text-xs font-bold rounded-lg transition bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800">
+            <button type="button" role="tab" aria-selected="false" onclick="switchCompany('myone')" id="tab-myone" class="px-4 py-2 text-xs font-bold rounded-lg transition bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800">
                 MYONE Electronics
             </button>
         </div>
@@ -67,14 +67,14 @@
                 ✍️ Add New Statement Entry (Auto-Syncs Both Sides)
             </h2>
             <div class="grid grid-cols-1 sm:grid-cols-5 gap-3">
-                <input type="date" id="inpDate" class="bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-xs text-white">
-                <input type="text" id="inpParticulars" placeholder="Particulars / Narration" class="bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-xs text-white">
-                <select id="inpType" class="bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-xs text-white">
+                <input type="date" id="inpDate" aria-label="Entry Date" class="bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-xs text-white">
+                <input type="text" id="inpParticulars" aria-label="Particulars or Narration" placeholder="Particulars / Narration" class="bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-xs text-white">
+                <select id="inpType" aria-label="Entry Type" class="bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-xs text-white">
                     <option value="debit">Debit (Bill / Invoice)</option>
                     <option value="credit">Credit (Payment / Collection)</option>
                 </select>
-                <input type="number" step="0.01" id="inpAmount" placeholder="Amount (BDT)" class="bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-xs text-white">
-                <button onclick="addNewLedgerEntry()" class="bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs py-2.5 rounded-lg transition shadow">
+                <input type="number" step="0.01" min="0.01" id="inpAmount" aria-label="Amount in BDT" placeholder="Amount (BDT)" class="bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-xs text-white">
+                <button type="button" onclick="addNewLedgerEntry()" class="bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs py-2.5 rounded-lg transition shadow">
                     Post & Sync Dual Sides
                 </button>
             </div>

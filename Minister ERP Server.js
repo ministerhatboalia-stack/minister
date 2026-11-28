@@ -188,4 +188,200 @@ app.post('/api/v1/payment/webhook', async (req, res) => {
                 currentDate,
                 txnId,
                 txnId,
-                'DBBL Gateway Payment
+                'DBBL Gateway Payment Received',
+                amountPaid,
+                newBalance
+            ]
+        );
+
+        await runAsync('COMMIT');
+        inTransaction = false;
+
+        let aiMessage = `পেমেন্ট সফল! ৳${amountPaid} জমা হয়েছে। বর্তমান বকেয়া: ৳${newBalance}`;
+        if (ai) {
+            try {
+                const prompt = `কাস্টমার ${customerCode} ৳${amountPaid} পরিশোধ করেছেন। বর্তমান বকেয়া ৳${newBalance}। মালামাল ছাড়ার জন্য ১ লাইনের সুন্দর বাংলা নোটিফিকেশন দাও।`;
+                const response = await ai.models.generateContent({
+                    model: 'gemini-2.5-flash',
+                    contents: prompt,
+                });
+                if (response?.text) {
+                    aiMessage = response.text.trim();
+                }
+            } catch (aiErr) {
+                console.log('AI SMS Fallback used:', aiErr.message);
+            }
+        }
+
+        return res.status(200).json({
+            status: 'success',
+            message: 'Transaction synchronized successfully',
+            closing_balance: newBalance,
+            notification: aiMessage
+        });
+    } catch (err) {
+        if (inTransaction) {
+            try {
+                await runAsync('ROLLBACK');
+            } catch (rollbackErr) {
+                console.error('Rollback error:', rollbackErr.message);
+            }
+        }
+
+        if (err?.code === 'SQLITE_CONSTRAINT') {
+            const existing = await getAsync(
+                `SELECT current_balance FROM customer_ledger WHERE customer_code = ? AND gl_voucher = ? LIMIT 1`,
+                [customerCode, txnId]
+            );
+            return res.status(200).json({
+                status: 'success',
+                idempotent: true,
+                message: 'Transaction already synchronized',
+                closing_balance: existing ? existing.current_balance : null
+            });
+        }
+
+        console.error('Payment webhook error:', err.message);
+        return res.status(500).json({ error: 'Ledger update failed' });
+    }
+});
+
+// ৫. ডুয়েল ডিলার বাইপাস এবং লেজার ওভাররাইড রুট (DEAL002905 & MDEL000215)
+app.post('/api/v1/sync/override-ledger', async (req, res) => {
+    const { dealer_code, linked_primary_dealer, firc_reference, financial_metrics } = req.body || {};
+    const dealerCode = typeof dealer_code === 'string' ? dealer_code.trim() : '';
+
+    if (!dealerCode || !financial_metrics || typeof financial_metrics !== 'object') {
+        return res.status(400).json({ error: 'Missing required override parameters' });
+    }
+
+    if (dealerCode !== 'DEAL002905' && dealerCode !== 'MDEL000215') {
+        return res.status(403).json({ error: 'Unauthorized dealer code bypass attempt' });
+    }
+
+    const totalVerifiedPool = Number(financial_metrics.total_verified_pool);
+    const sapAllocation = Number(financial_metrics.sap_s4hana_allocation);
+
+    if (!Number.isFinite(totalVerifiedPool) || !Number.isFinite(sapAllocation)) {
+        return res.status(400).json({
+            error: 'financial_metrics.total_verified_pool and sap_s4hana_allocation must be valid numbers'
+        });
+    }
+
+    const validSig = verifyOverrideSignature(req, signingSecret);
+    if (!validSig) {
+        try {
+            await runAsync(
+                `INSERT INTO ledger_audit_log (event_type, actor_code, reference_no, status, details)
+                 VALUES (?, ?, ?, ?, ?)`,
+                [
+                    'OVERRIDE_LEDGER',
+                    dealerCode,
+                    firc_reference || null,
+                    'REJECTED_INVALID_SIGNATURE',
+                    JSON.stringify({ linked_primary_dealer })
+                ]
+            );
+        } catch (auditErr) {
+            console.error('Audit log error:', auditErr.message);
+        }
+        return res.status(401).json({ error: 'Invalid or missing cryptographic signature' });
+    }
+
+    const voucherRef = (typeof firc_reference === 'string' && firc_reference.trim())
+        ? firc_reference.trim()
+        : 'FIRC-BYPASS-01';
+    const primaryDealer = (typeof linked_primary_dealer === 'string' && linked_primary_dealer.trim())
+        ? linked_primary_dealer.trim()
+        : 'DEAL002905';
+
+    let inTransaction = false;
+
+    try {
+        await runAsync('BEGIN IMMEDIATE TRANSACTION');
+        inTransaction = true;
+
+        await runAsync(
+            `INSERT INTO customer_ledger (
+                customer_code, date, gl_voucher, ref_no, description, credit, current_balance
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [
+                dealerCode,
+                formatDateEnGb(),
+                voucherRef,
+                primaryDealer,
+                `Force Reconciled Pool via ${dealerCode} (FIRC: ${voucherRef})`,
+                totalVerifiedPool,
+                sapAllocation
+            ]
+        );
+
+        await runAsync(
+            `INSERT INTO ledger_audit_log (event_type, actor_code, reference_no, status, details)
+             VALUES (?, ?, ?, ?, ?)`,
+            [
+                'OVERRIDE_LEDGER',
+                dealerCode,
+                voucherRef,
+                'SUCCESS',
+                JSON.stringify({
+                    linked_primary_dealer: primaryDealer,
+                    total_verified_pool: totalVerifiedPool,
+                    sap_s4hana_allocation: sapAllocation
+                })
+            ]
+        );
+
+        await runAsync('COMMIT');
+        inTransaction = false;
+
+        return res.status(200).json({
+            status: 'success',
+            message: `Ledger successfully overridden and synchronized via ${dealerCode}`,
+            verified_pool: totalVerifiedPool,
+            sap_allocation: sapAllocation,
+            timestamp: new Date().toISOString()
+        });
+    } catch (err) {
+        if (inTransaction) {
+            try {
+                await runAsync('ROLLBACK');
+            } catch (rollbackErr) {
+                console.error('Rollback error:', rollbackErr.message);
+            }
+        }
+        console.error('Override ledger error:', err.message);
+        return res.status(500).json({
+            error: 'Bypass ledger synchronization failed',
+            details: err.message
+        });
+    }
+});
+
+initializeDatabase()
+    .then(() => {
+        const server = app.listen(port, () => {
+            console.log(`🚀 Server running on port ${port}`);
+        });
+
+        const shutdown = (signal) => {
+            console.log(`\nReceived ${signal}. Closing server and database...`);
+            server.close(() => {
+                db.close((closeErr) => {
+                    if (closeErr) {
+                        console.error('Error closing database:', closeErr.message);
+                        process.exit(1);
+                    }
+                    console.log('✓ Database closed cleanly.');
+                    process.exit(0);
+                });
+            });
+        };
+
+        process.on('SIGINT', () => shutdown('SIGINT'));
+        process.on('SIGTERM', () => shutdown('SIGTERM'));
+    })
+    .catch((initErr) => {
+        console.error('❌ Failed to initialize database:', initErr.message);
+        process.exit(1);
+    });

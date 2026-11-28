@@ -1,0 +1,20 @@
+{
+  "name": "minister-erp-server",
+  "version": "1.0.0",
+  "description": "Minister ERP payment webhook and dealer ledger synchronization server",
+  "main": "Minister ERP Server.js",
+  "scripts": {
+    "start": "node \"Minister ERP Server.js\"",
+    "dev": "node --watch \"Minister ERP Server.js\""
+  },
+  "dependencies": {
+    "@google/genai": "^1.0.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "sqlite3": "^5.1.7"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "license": "ISC"
+}

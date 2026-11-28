@@ -37,7 +37,7 @@ function computeLuhnModNCheck(payload, alphabet = SAFE_ALPHABET) {
 
 function getRandomSafeChars(length, alphabet = SAFE_ALPHABET) {
   const bytes = new Uint8Array(length);
-  if (typeof globalThis.crypto !== "undefined" && globalThis.crypto.getRandomValues) {
+  if (typeof globalThis.crypto !== "undefined" && typeof globalThis.crypto.getRandomValues === "function") {
     globalThis.crypto.getRandomValues(bytes);
   } else {
     for (let i = 0; i < length; i++) {
@@ -53,6 +53,9 @@ function getRandomSafeChars(length, alphabet = SAFE_ALPHABET) {
 }
 
 function formatUtcDate(dateObj = new Date()) {
+  if (!(dateObj instanceof Date) || Number.isNaN(dateObj.getTime())) {
+    throw new Error("Invalid date provided to formatUtcDate.");
+  }
   const year = dateObj.getUTCFullYear();
   const month = String(dateObj.getUTCMonth() + 1).padStart(2, "0");
   const day = String(dateObj.getUTCDate()).padStart(2, "0");
@@ -63,7 +66,7 @@ function formatUtcDate(dateObj = new Date()) {
  * Generates an order code like: MIN-20261128-7K9M2P-X
  */
 export function generateOrderCode({ prefix = "MIN", randomLength = 6, date = new Date() } = {}) {
-  const cleanPrefix = String(prefix).trim().toUpperCase();
+  const cleanPrefix = String(prefix ?? "").trim().toUpperCase();
   if (!/^[A-Z]{2,8}$/.test(cleanPrefix)) {
     throw new Error("Prefix must be 2 to 8 ASCII letters (A-Z).");
   }
@@ -82,7 +85,7 @@ export function generateOrderCode({ prefix = "MIN", randomLength = 6, date = new
  * Validates and parses an order code.
  */
 export function validateOrderCode(code) {
-  const normalized = String(code).trim().toUpperCase();
+  const normalized = String(code ?? "").trim().toUpperCase();
   const match = CODE_REGEX.exec(normalized);
   if (!match || !match.groups) {
     return { valid: false, reason: "Invalid order code format." };
